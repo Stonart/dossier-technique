@@ -329,6 +329,13 @@ main{max-width:760px;margin:0 auto;padding:4px max(14px,env(safe-area-inset-left
 #toast button{color:#ffb3b0;font-weight:800;min-height:40px;padding:0 10px;pointer-events:auto}
 @media(min-width:1024px){#toast{top:78px;left:calc(50% + 145px)}}
 #tmsg{white-space:nowrap}
+.ovf{display:none;align-items:flex-start;gap:7px;margin:7px 2px 0;color:#9a4a00;font-size:13.5px;font-weight:700;line-height:1.3}
+.ovf.on{display:flex}
+.ovf svg{margin-top:1px}
+.in.long,textarea.long{border-color:#eaa23a!important;background:#fff8ec}
+.ph .ovf{margin:0;padding:6px 10px 8px;font-size:12.5px;background:#fff8ec}
+.note{margin:-6px 0 16px;padding:10px 12px;border-radius:14px;background:#fff4e5;color:#8a4b00;font-weight:700;font-size:14.5px;display:none}
+.note.on{display:block}
 @keyframes down{from{transform:translate(-50%,-14px);opacity:0}to{transform:translate(-50%,0);opacity:1}}
 #toast.on{animation:down .25s var(--ease)!important}
 </style>
@@ -337,7 +344,7 @@ main{max-width:760px;margin:0 auto;padding:4px max(14px,env(safe-area-inset-left
   <div class="okc"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="var(--ok)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>
   <h2 id="outT" style="text-align:center">Dossier prêt</h2>
   <p style="text-align:center">Envoyez-le dans le dossier client sur ExtraDoc.</p>
-  <div class="file"><span class="pdf">PDF</span><span><b id="fName"></b><span id="fMeta"></span></span></div>
+  <p class="note" id="annexNote"></p><div class="file"><span class="pdf">PDF</span><span><b id="fName"></b><span id="fMeta"></span></span></div>
   <div class="stack">
     <button class="b1" id="bShare" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3v13M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg>Partager vers ExtraDoc, mail…</button>
     <button class="b2" id="bDl" type="button">Enregistrer sur l'appareil</button>
@@ -416,15 +423,25 @@ const grow=el=>{if(el.tagName==="TEXTAREA"){el.style.height="auto";el.style.heig
 function fillForm(){$$("[data-t]").forEach(el=>{el.value=S.t[el.dataset.t]||"";});$$("[data-d]").forEach(el=>el.value=S.d[el.dataset.d]||"");$$("[data-p]").forEach(el=>el.value=S.p[el.dataset.p]||"");paint();requestAnimationFrame(()=>$$("textarea").forEach(grow));}
 let navT=0;const navLater=()=>{clearTimeout(navT);navT=setTimeout(paintNav,250);};
 function bindForm(){
-  $$("[data-t]").forEach(el=>el.addEventListener("input",()=>{S.t[el.dataset.t]=el.value;grow(el);
+  $$("[data-t]").forEach(el=>el.addEventListener("input",()=>{S.t[el.dataset.t]=el.value;grow(el);checkField(el);
     if(el.dataset.t==="Commercial en charge du dossier")try{localStorage.setItem(KEYCOM,el.value)}catch(e){}
     saveState();navLater();}));
   $$("[data-d]").forEach(el=>el.addEventListener("input",()=>{S.d[el.dataset.d]=el.value;saveState();navLater();}));
-  $$("[data-p]").forEach(el=>el.addEventListener("input",()=>{S.p[el.dataset.p]=el.value;saveState();navLater();}));
+  $$("[data-p]").forEach(el=>el.addEventListener("input",()=>{S.p[el.dataset.p]=el.value;checkField(el);saveState();navLater();}));
   $$("input.in").forEach(el=>el.addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();const all=$$("main input.in:not([type=date])").filter(x=>x.offsetParent);const n=all[all.indexOf(el)+1];n?n.focus():el.blur();}}));
 }
 function paint(){$$("[data-c]").forEach(b=>b.setAttribute("aria-pressed",S.c[b.dataset.c]?"true":"false"));
-  $$("[data-show]").forEach(w=>w.classList.toggle("on",shown(w)));paintNav();}
+  $$("[data-show]").forEach(w=>w.classList.toggle("on",shown(w)));paintNav();checkAll();}
+// ---------- alerte « trop long pour le cadre du PDF » ----------
+const WARN='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6"><path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>';
+function fieldName(el){if(el.dataset.t)return el.dataset.t;const[non,tOui,tNon]=PAIRS[el.dataset.p];return S.c[non]?tNon:tOui;}
+function checkField(el){if(!FINFO)return;const r=fitText(fieldName(el),clean(el.value));const host=el.closest(".mrow,.stp")||el;let w=host.nextElementSibling;
+  if(!r.fits&&!(w&&w.classList.contains("ovf"))){w=document.createElement("p");w.className="ovf";w.innerHTML=WARN+"<span>Trop long pour le cadre du PDF : la suite sera mise sur une page annexe.</span>";host.after(w);}
+  if(w&&w.classList.contains("ovf"))w.classList.toggle("on",!r.fits);el.classList.toggle("long",!r.fits);}
+function checkCap(inp){if(!HELV)return;const r=capFit(clean(inp.value));const card=inp.closest(".ph");let w=card.querySelector(".ovf");
+  if(!r.fits&&!w){w=document.createElement("p");w.className="ovf";w.innerHTML=WARN+"<span>Légende longue : suite en annexe</span>";inp.after(w);}
+  if(w)w.classList.toggle("on",!r.fits);inp.classList.toggle("long",!r.fits);}
+function checkAll(){if(!FINFO)return;$$("main [data-t],main [data-p]").forEach(checkField);$$(".ph .in").forEach(checkCap);}
 document.addEventListener("click",e=>{
   if(e.target.closest("[data-close]")||(e.target.classList.contains("ov")&&e.target.id!=="oBusy"))closeOv();
   if(e.target.closest("[data-new]"))return newDossier();
@@ -468,9 +485,9 @@ function renderPhotos(){
   $("#grid").innerHTML=S.photos.map((p,i)=>`<div class="ph" data-id="${p.id}" style="${old.has(p.id)?"animation:none":""}"><div class="im"><img alt="Photo ${i+1}" src="${urls.get(p.id)||""}"><span class="n">${i+1}</span></div>
   <input class="in" type="text" list="caps" value="${esc(p.cap)}" placeholder="Légende" aria-label="Légende photo ${i+1}" autocomplete="off" enterkeyhint="done">
   <div class="act"><button type="button" data-a="l" aria-label="Placer avant" ${i?"":"disabled"}>${IC.l}</button><button type="button" data-a="r" aria-label="Placer après" ${i<n-1?"":"disabled"}>${IC.r}</button><button type="button" class="del" data-a="x" aria-label="Supprimer la photo">${IC.x}</button></div></div>`).join("");
-  refreshInfo();paintNav();
+  refreshInfo();paintNav();$$(".ph .in").forEach(checkCap);
 }
-$("#grid").addEventListener("input",e=>{const c=e.target.closest(".ph");if(!c)return;const p=S.photos.find(x=>x.id===c.dataset.id);if(p){p.cap=e.target.value;saveState();}});
+$("#grid").addEventListener("input",e=>{const c=e.target.closest(".ph");if(!c)return;const p=S.photos.find(x=>x.id===c.dataset.id);if(p){p.cap=e.target.value;checkCap(e.target);saveState();}});
 $("#grid").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.matches(".ph .in")){e.preventDefault();e.target.blur();}});
 let undo=null,tt=0;
 $("#grid").addEventListener("click",e=>{const b=e.target.closest("button[data-a]");if(!b)return;const id=b.closest(".ph").dataset.id;const i=S.photos.findIndex(x=>x.id===id);
@@ -508,6 +525,44 @@ function fileName(){const n=clean(S.t["Nom du client"]).trim().toUpperCase(),p=c
   const ds=`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
   return (["DT",[n,p].filter(Boolean).join(" ")||"client",ds].join(" - ").replace(/[^\p{L}\p{N} ._-]/gu,"").replace(/\s+/g," "))+".pdf";}
 
+
+// ---------- mesure des cadres du PDF (débordements) ----------
+const FS=k=>/^(Date de demande de voirie|Accord de voirie le)$/.test(k)?8:/^(Nom du client|Prénom du client)$/.test(k)?9:/^(Nacelle  distance du bras|Escalier \[Détails\])$/.test(k)?9:/^Nbre /.test(k)?14:/ (M²|ML)$/.test(k)?18:11;
+const LABELS={"DOSSIER TECHNIQUE":"Adresse du chantier","Texte24":"Note importante","Commercial en charge du dossier":"Commercial en charge du dossier","Date d'intervention":"Date d'intervention souhaitée","Nbre de jours prévus":"Nombre de jours prévus","Nbre d'applicateurs":"Nombre d'applicateurs","Demande Enedis NON":"Précision Enedis","Point d'eau OUI Texte":"Point d'eau (précision)","Point d'eau NON Texte":"Point d'eau (précision)","Accès électrique OUI Texte":"Accès électricité (précision)","Accès électrique NON Texte":"Accès électricité (précision)","AutresTexte":"Autre support","Nacelle  distance du bras":"Nacelle, distance du bras","Escalier [Détails]":"Escalier","Au sol":"Accès au sol","Au palier":"Accès au palier","Sur toit":"Accès sur toit"};
+const MARK=n=>` (suite p. ${n})`;
+let FINFO=null,HELV=null,finfoP=null;
+function loadFieldInfo(){if(finfoP)return finfoP;finfoP=(async()=>{const{PDFDocument,StandardFonts,PDFTextField}=PDFLib;
+  const pdf=await PDFDocument.load(b64bytes(TEMPLATE_B64));HELV=await pdf.embedFont(StandardFonts.Helvetica);const pages=pdf.getPages();const info={};
+  for(const f of pdf.getForm().getFields()){if(!(f instanceof PDFTextField))continue;const w=f.acroField.getWidgets()[0];if(!w)continue;const r=w.getRectangle();
+    const bs=w.getBorderStyle();const bw=bs?bs.getWidth():0;
+    const pi=pages.findIndex(p=>{const a=p.node.Annots();if(!a)return false;for(let i=0;i<a.size();i++)if(a.lookup(i)===w.dict)return true;return false;});
+    info[f.getName()]={w:r.width,h:r.height,multi:f.isMultiline(),page:pi+1,bw};}
+  FINFO=info;return info;})();return finfoP;}
+// découpe en lignes ; chaque ligne sait si elle termine un paragraphe
+function wrapL(txt,font,size,maxW){const out=[];for(const para of String(txt).split("\n")){let line="";
+  for(let w of para.split(/ +/)){while(font.widthOfTextAtSize(w,size)>maxW&&w.length>1){let n=w.length;while(n>1&&font.widthOfTextAtSize((line?line+" ":"")+w.slice(0,n),size)>maxW)n--;
+      if(n<=1&&line){out.push({t:line,end:false});line="";continue;}out.push({t:(line?line+" ":"")+w.slice(0,n),end:false});line="";w=w.slice(n);}
+    const t=line?line+" "+w:w;if(font.widthOfTextAtSize(t,size)>maxW&&line){out.push({t:line,end:false});line=w}else line=t}
+  out.push({t:line,end:true})}return out}
+const joinL=L=>L.map((l,i)=>l.t+(i<L.length-1?(l.end?"\n":" "):"")).join("");
+// garde ce qui tient dans le cadre (en laissant la place du renvoi) ; renvoie le reste
+function fitBox(txt,size,W,maxLines,multi){
+  const mw=HELV.widthOfTextAtSize(MARK(88),size);
+  if(!multi){const one=txt.replace(/\s*\n\s*/g," ");if(HELV.widthOfTextAtSize(one,size)<=W)return{fits:true,keep:one};
+    let n=one.length;while(n>0&&HELV.widthOfTextAtSize(one.slice(0,n).trimEnd(),size)+mw>W)n--;
+    const sp=one.lastIndexOf(" ",n);if(sp>n*0.5)n=sp;return{fits:false,keep:one.slice(0,n).trimEnd(),rest:one.slice(n).trim()};}
+  const L=wrapL(txt,HELV,size,W);if(L.length<=maxLines)return{fits:true,keep:txt};
+  const keep=L.slice(0,maxLines);const last=keep[maxLines-1];let words=last.t.split(" "),moved=[];
+  while(words.length>1&&HELV.widthOfTextAtSize(words.join(" "),size)+mw>W)moved.unshift(words.pop());
+  if(HELV.widthOfTextAtSize(words.join(" "),size)+mw>W){moved.unshift(words.pop());words=[""];}
+  const restL=[{t:moved.join(" "),end:last.end},...L.slice(maxLines)].filter((l,i)=>i>0||l.t);
+  keep[maxLines-1]={t:words.join(" "),end:true};
+  return{fits:false,keep:joinL(keep).replace(/\s+$/,""),rest:joinL(restL).trim()};}
+function fitText(k,txt){const f=FINFO&&FINFO[k];if(!f||!txt||!HELV)return{fits:true,keep:txt};const fs=FS(k),pad=f.bw+1,W=f.w-2*pad-1,H=f.h-2*pad;
+  const lh=HELV.heightAtSize(fs)*1.2;return fitBox(txt,fs,W,Math.max(1,Math.floor((H-0.25*fs)/lh)),f.multi);}
+const capFit=txt=>HELV?fitBox(txt,13,553,5,true):{fits:true,keep:txt};
+let lastAnnex=0;
+
 // retire les anciens champs image Acrobat (inutilisables sur iPad) et leurs légendes : on dessine à la place
 function stripPhotoFields(pdf){const{PDFName,PDFDict,PDFArray}=PDFLib;const N=k=>PDFName.of(k);
   const isPh=t=>!!t&&/^(Photos chantiers \d+|Image chantier \d+_af_image)$/.test(t);
@@ -516,6 +571,16 @@ function stripPhotoFields(pdf){const{PDFName,PDFDict,PDFArray}=PDFLib;const N=k=
     for(let i=a.size()-1;i>=0;i--){const d=a.lookup(i);if(d instanceof PDFDict&&isPh(nameOf(d)))a.remove(i);}}
   const af=pdf.catalog.lookup(N("AcroForm"));const f=af instanceof PDFDict?af.lookup(N("Fields")):null;
   if(f instanceof PDFArray)for(let i=f.size()-1;i>=0;i--){const d=f.lookup(i);if(d instanceof PDFDict&&isPh(nameOf(d)))f.remove(i);}}
+
+function layoutAnnex(ents,font){const PH=841.92,W=515-12,pages=[];let ops,y;
+  const np=first=>{ops=[];pages.push(ops);y=PH-56;ops.push({t:"title",y,text:first?"SUITE DES TEXTES TROP LONGS POUR LEUR CADRE":"SUITE DES TEXTES TROP LONGS (suite)"});y-=20;
+    if(first){ops.push({t:"sub",y,text:"Ces textes ne tenaient pas entièrement dans leur cadre du dossier. En voici la suite."});y-=16;}y-=18;};
+  np(true);
+  for(const e of ents){const lines=wrapL(e.rest,font,11,W).map(l=>l.t);const head=`Suite de « ${e.label} » (${e.src})`;
+    if(y<110)np(false);e.page=2+pages.length;ops.push({t:"head",y,text:head});y-=18;
+    for(const l of lines){if(y<50){np(false);ops.push({t:"head",y,text:head+" - suite"});y-=18;}ops.push({t:"line",y,text:l});y-=14.5;}
+    y-=26;}
+  return pages;}
 async function build(onStep){
   const {PDFDocument,StandardFonts,rgb,PDFName}=PDFLib;
   const tpl=b64bytes(TEMPLATE_B64);
@@ -524,8 +589,17 @@ async function build(onStep){
   const T={...S.t};
   for(const[k,v]of Object.entries(S.d))T[k]=frDate(v);
   for(const[k,[non,tOui,tNon]]of Object.entries(PAIRS)){const v=S.p[k];if(!v)continue;T[S.c[non]?tNon:tOui]=v;}
-  const FS=k=>/^(Date de demande de voirie|Accord de voirie le)$/.test(k)?8:/^(Nom du client|Prénom du client)$/.test(k)?9:/^(Nacelle  distance du bras|Escalier \[Détails\])$/.test(k)?9:/^Nbre /.test(k)?14:/ (M²|ML)$/.test(k)?18:11;
-  for(const[k,v]of Object.entries(T)){if(!v)continue;try{const tf=form.getTextField(k);tf.setText(clean(v));const da=PDFLib.PDFString.of(`/Helv ${FS(k)} Tf 0 g`);tf.acroField.dict.set(PDFLib.PDFName.of("DA"),da);for(const w of tf.acroField.getWidgets())w.dict.set(PDFLib.PDFName.of("DA"),da);}catch(e){console.warn("texte",k,e)}}
+  await loadFieldInfo();
+  // 1er passage : ce qui déborde de son cadre part en annexe
+  const ann=[],fills={};
+  for(const[k,v]of Object.entries(T)){if(!v)continue;const txt=clean(v);const r=fitText(k,txt);fills[k]=r;
+    if(!r.fits)ann.push({k,label:LABELS[k]||k,src:`page ${FINFO[k].page}`,rest:r.rest});}
+  const caps=S.photos.map((ph,i)=>{const r=capFit(clean(ph.cap||""));if(!r.fits)ann.push({cap:i,label:`Légende de la photo ${i+1}`,src:"page photo",rest:r.rest});return r;});
+  const annexPages=ann.length?layoutAnnex(ann,font):[];
+  lastAnnex=ann.length;
+  const pageOf=e=>e.page;
+  for(const[k,r]of Object.entries(fills)){try{const tf=form.getTextField(k);const e=ann.find(a=>a.k===k);
+      tf.setText(e?r.keep+MARK(pageOf(e)):r.keep);const da=PDFLib.PDFString.of(`/Helv ${FS(k)} Tf 0 g`);tf.acroField.dict.set(PDFLib.PDFName.of("DA"),da);for(const w of tf.acroField.getWidgets())w.dict.set(PDFLib.PDFName.of("DA"),da);}catch(e){console.warn("texte",k,e)}}
   // coches dessinées directement (rendu identique dans tous les lecteurs PDF)
   const pgs=pdf.getPages(),ticks=[];
   for(const k of Object.keys(S.c)){try{for(const w of form.getCheckBox(k).acroField.getWidgets()){
@@ -547,9 +621,16 @@ async function build(onStep){
     const img=await pdf.embedJpg(new Uint8Array(await b.arrayBuffer()));const pg=pages[2+i];
     pg.drawRectangle({x:10.5,y:17,width:573,height:755,borderColor:rgb(0,0,0),borderWidth:.8});pg.drawLine({start:{x:10.5,y:662},end:{x:583.5,y:662},thickness:.8,color:rgb(0,0,0)});
     pg.drawText(`Photo ${i+1} / ${n}`,{x:20,y:752,size:11,font:bold,color:rgb(.42,.41,.39)});
-    const lines=wrap(clean(ph.cap),font,13,553).slice(0,5);lines.forEach((l,j)=>pg.drawText(l,{x:20,y:734-j*16,size:13,font,color:rgb(.1,.1,.1)}));
+    const ce=ann.find(a=>a.cap===i);const ctext=ce?caps[i].keep+MARK(ce.page):clean(ph.cap||"");
+    const lines=wrapL(ctext,font,13,553).map(l=>l.t).slice(0,5);lines.forEach((l,j)=>pg.drawText(l,{x:20,y:734-j*16,size:13,font,color:rgb(.1,.1,.1)}));
     const bx=17,by=23,bw=561,bh=633,k=Math.min(bw/img.width,bh/img.height),w=img.width*k,h=img.height*k;
     pg.drawImage(img,{x:bx+(bw-w)/2,y:by+(bh-h)/2,width:w,height:h});}
+  annexPages.forEach((ops,j)=>{const pg=pdf.insertPage(2+j,[595.32,841.92]);
+    for(const o of ops){if(o.t==="title"){pg.drawText(o.text,{x:40,y:o.y,size:12,font:bold,color:rgb(0,0,0)});pg.drawLine({start:{x:40,y:o.y-3},end:{x:40+bold.widthOfTextAtSize(o.text,12),y:o.y-3},thickness:.9,color:rgb(0,0,0)});}
+      else if(o.t==="sub")pg.drawText(o.text,{x:40,y:o.y,size:10,font,color:rgb(.4,.4,.4)});
+      else if(o.t==="head"){pg.drawLine({start:{x:40,y:o.y+16},end:{x:555,y:o.y+16},thickness:.6,color:rgb(.75,.75,.75)});pg.drawText(o.text,{x:40,y:o.y,size:11,font:bold,color:rgb(.72,.13,.12)});}
+      else pg.drawText(o.text,{x:52,y:o.y,size:11,font,color:rgb(.1,.1,.1)});}
+    pg.drawText(`Annexe ${j+1} / ${annexPages.length}`,{x:40,y:24,size:9,font,color:rgb(.5,.5,.5)});});
   // copie des pages dans un document neuf : supprime les restes du formulaire et de l'arbre d'accessibilité (fichier propre et plus léger)
   const fin=await PDFDocument.create();(await fin.copyPages(pdf,pdf.getPageIndices())).forEach(p=>fin.addPage(p));
   const who=[S.t["Nom du client"],S.t["Prénom du client"]].filter(Boolean).join(" ");
@@ -573,6 +654,7 @@ async function generate(){
     if(out)URL.revokeObjectURL(out.url);out={file:new File([blob],name,{type:"application/pdf"}),url:URL.createObjectURL(blob)};
     $("#fName").textContent=name;$("#fMeta").textContent=`${(blob.size/1048576).toFixed(1).replace(".",",")} Mo · ${S.photos.length} photo${S.photos.length>1?"s":""}`;
     $("#bShare").style.display=(navigator.canShare&&navigator.canShare({files:[out.file]}))?"":"none";
+    $("#annexNote").textContent=lastAnnex?(lastAnnex>1?`${lastAnnex} textes trop longs pour leur cadre`:"1 texte trop long pour son cadre")+" : la suite est sur la page annexe, juste après le formulaire.":"";$("#annexNote").classList.toggle("on",!!lastAnnex);
     openOv("#oOut");}
   catch(e){console.error(e);ask("La génération a échoué",String(e&&e.message||e),"OK");}
   finally{S=real;busy=false;$("#busyT").textContent="Préparation";}
@@ -587,6 +669,7 @@ $("#bView").onclick=()=>{window.open(out.url,"_blank")||(location.href=out.url)}
   delete S.step;
   if(!S.t["Commercial en charge du dossier"]){try{S.t["Commercial en charge du dossier"]=localStorage.getItem(KEYCOM)||""}catch(e){}}
   bindForm();fillForm();
+  loadFieldInfo().then(checkAll).catch(e=>console.warn("cadres",e));
   db=await idb();
   const keep=[];for(const p of S.photos){const b=await getBlob(p.id);if(b){mem.set(p.id,b);urls.set(p.id,URL.createObjectURL(b));keep.push(p);}}
   S.photos=keep;renderPhotos();saveState();
