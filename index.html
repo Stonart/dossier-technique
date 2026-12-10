@@ -591,7 +591,15 @@ $("#bView").onclick=()=>{window.open(out.url,"_blank")||(location.href=out.url)}
   const keep=[];for(const p of S.photos){const b=await getBlob(p.id);if(b){mem.set(p.id,b);urls.set(p.id,URL.createObjectURL(b));keep.push(p);}}
   S.photos=keep;renderPhotos();saveState();
   if(!db)toast("Attention : les photos ne seront pas gardées si l'appli se ferme (navigation privée ?)");
-  if("serviceWorker"in navigator&&location.protocol==="https:")navigator.serviceWorker.register("sw.js").catch(()=>{});
+  // mises à jour automatiques : vérifie à l'ouverture et à chaque retour dans l'appli, puis recharge une fois la nouvelle version prête
+  if("serviceWorker"in navigator&&location.protocol==="https:"){
+    const had=!!navigator.serviceWorker.controller;let reloaded=false;
+    navigator.serviceWorker.addEventListener("controllerchange",()=>{if(had&&!reloaded){reloaded=true;location.reload();}});
+    navigator.serviceWorker.register("sw.js",{updateViaCache:"none"}).then(reg=>{
+      const check=()=>reg.update().catch(()=>{});check();
+      document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")check();});
+    }).catch(()=>{});
+  }
 })();
 }
 </script>
